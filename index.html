@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perception Scanner</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: black;
+      color: #d0d0d0;
+      font-family: "Courier New", monospace;
+      overflow: hidden;
+    }
+
+    video {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: grayscale(1) contrast(1.15) brightness(0.22);
+      opacity: 0.5;
+    }
+
+    .hud {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .panel-frame {
+      position: relative;
+      width: 88vw;
+      height: 82vh;
+      border: 1px solid rgba(180,180,180,0.18);
+      background: rgba(0,0,0,0.42);
+      overflow: hidden;
+      backdrop-filter: blur(2px);
+    }
+
+    .topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 48px;
+      border-bottom: 1px solid rgba(180,180,180,0.15);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 16px;
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+
+    .signal {
+      display: flex;
+      gap: 4px;
+    }
+
+    .signal div {
+      width: 7px;
+      height: 7px;
+      border: 1px solid rgba(220,220,220,0.5);
+    }
+
+    .signal div.active {
+      background: rgba(220,220,220,0.8);
+    }
+
+    .scan-zone {
+      position: absolute;
+      top: 48%;
+      left: 50%;
+      width: 62vw;
+      height: 62vw;
+      max-width: 320px;
+      max-height: 320px;
+      transform: translate(-50%, -50%);
+    }
+
+    .ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(180,180,180,0.12);
+    }
+
+    .arc {
+      position: absolute;
+      inset: -12%;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-left-color: rgba(220,220,220,0.45);
+      border-right-color: rgba(220,220,220,0.45);
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 50%;
+      height: 1px;
+      background: rgba(255,255,255,0.25);
+      animation: scanMove 2.8s infinite ease-in-out;
+    }
+
+    @keyframes scanMove {
+      0% {
+        transform: translateY(-110px);
+        opacity: 0.15;
+      }
+
+      50% {
+        opacity: 0.85;
+      }
+
+      100% {
+        transform: translateY(110px);
+        opacity: 0.15;
+      }
+    }
+
+    .corner {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      border-color: rgba(220,220,220,0.42);
+    }
+
+    .tl {
+      top: 0;
+      left: 0;
+      border-top: 2px solid;
+      border-left: 2px solid;
+    }
+
+    .tr {
+      top: 0;
+      right: 0;
+      border-top: 2px solid;
+      border-right: 2px solid;
+    }
+
+    .bl {
+      bottom: 0;
+      left: 0;
+      border-bottom: 2px solid;
+      border-left: 2px solid;
+    }
+
+    .br {
+      bottom: 0;
+      right: 0;
+      border-bottom: 2px solid;
+      border-right: 2px solid;
+    }
+
+    .output-panel {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: 34px;
+      text-align: center;
+      white-space: pre-line;
+      font-size: 12.5px;
+      line-height: 1.5;
+      letter-spacing: 1.2px;
+      color: rgba(220,220,220,0.92);
+      text-shadow: 0 0 8px rgba(255,255,255,0.18);
+    }
+
+    .progress-wrap {
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      bottom: 132px;
+      height: 5px;
+      border: 1px solid rgba(220,220,220,0.32);
+      display: none;
+    }
+
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: rgba(230,230,230,0.82);
+      box-shadow: 0 0 8px rgba(255,255,255,0.35);
+    }
+
+    .small-data {
+      position: absolute;
+      right: 14px;
+      top: 72px;
+      font-size: 9px;
+      line-height: 1.4;
+      opacity: 0.6;
+    }
+
+    .bottom-data {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8px;
+      opacity: 0.35;
+      letter-spacing: 1.5px;
+    }
+
+    .micro-bar {
+      display: inline-block;
+      width: 54px;
+      height: 5px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(220,220,220,0.7) 0 3px,
+        transparent 3px 6px
+      );
+    }
+
+    .blink {
+      animation: blink 1.2s infinite;
+    }
+
+    @keyframes blink {
+      0%, 45% {
+        opacity: 1;
+      }
+
+      50%, 100% {
+        opacity: 0.4;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <video id="video" autoplay playsinline muted></video>
+
+  <div class="hud">
+    <div class="panel-frame">
+
+      <div class="topbar">
+        <div>VISION ANALYSIS UNIT</div>
+
+        <div class="signal">
+          <div class="active"></div>
+          <div class="active"></div>
+          <div class="active"></div>
+          <div class="active"></div>
+          <div></div>
+          <div></div>
+        </div>
+      </div>
+
+      <div class="small-data">
+        25<br>
+        185<br>
+        78<br>
+        365<br>
+        28<br>
+        47
+      </div>
+
+      <div class="scan-zone">
+        <div class="ring"></div>
+        <div class="arc"></div>
+        <div class="scan-line"></div>
+
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div class="output-panel" id="output">
+        INITIALISING VISUAL SYSTEM...
+      </div>
+
+      <div class="bottom-data">
+        <div>CH1 <span class="micro-bar"></span></div>
+        <div>CH2 <span class="micro-bar"></span></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+  <script>
+    const video = document.getElementById("video");
+    const output = document.getElementById("output");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressBar = document.getElementById("progressBar");
+
+    const database = {
+      "mirror_01": {
+        type: "REFLECTIVE SURFACE",
+        result: "SUBJECT: SELF IMAGE\nSTATUS: DISTORTED\nINTERPRETATION: UNSTABLE"
+      },
+      "chair_01": {
+        type: "DOMESTIC OBJECT",
+        result: "OBJECT: SEATING UNIT\nFUNCTION: COMPLIANCE\nINTERPRETATION: PASSIVE SUBMISSION"
+      },
+      "person_01": {
+        type: "HUMAN ENTITY",
+        result: "ENTITY: HUMAN\nTHREAT LEVEL: UNKNOWN\nINTERPRETATION: SOCIAL VARIABLE"
+      },
+      "door_01": {
+        type: "ACCESS POINT",
+        result: "OBJECT: THRESHOLD\nFUNCTION: PERMISSION\nINTERPRETATION: CONTROLLED MOVEMENT"
+      }
+    };
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    let lastValue = null;
+    let stableCount = 0;
+    let isProcessing = false;
+    let lastTriggered = null;
+
+    navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: "environment",
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    })
+    .then(stream => {
+      video.srcObject = stream;
+      video.onloadedmetadata = () => {
+        video.play();
+        output.innerText = "VISUAL SYSTEM ONLINE\nAWAITING TARGET";
+        scan();
+      };
+    })
+    .catch(err => {
+      output.innerText = "CAMERA ERROR:\n" + err.message;
+    });
+
+    function randomConfidence() {
+      return Math.floor(88 + Math.random() * 10);
+    }
+
+    function startProcessing(value) {
+      if (isProcessing || value === lastTriggered) return;
+
+      isProcessing = true;
+      lastTriggered = value;
+
+      progressWrap.style.display = "block";
+      progressBar.style.width = "0%";
+
+      output.innerText =
+        "VISUAL INPUT ACQUIRED\n" +
+        "TARGET LOCKED\n" +
+        "RUNNING CLASSIFICATION";
+
+      let progress = 0;
+
+      const loading = setInterval(() => {
+        progress += Math.floor(7 + Math.random() * 12);
+
+        if (progress >= 100) {
+          progress = 100;
+          clearInterval(loading);
+
+          setTimeout(() => {
+            showResult(value);
+          }, 350);
+        }
+
+        progressBar.style.width = progress + "%";
+      }, 130);
+    }
+
+    function showResult(value) {
+      const entry = database[value];
+      const confidence = randomConfidence();
+
+      progressWrap.style.display = "none";
+
+      if (entry) {
+        output.innerText =
+          "CLASSIFICATION COMPLETE\n\n" +
+          "TYPE: " + entry.type + "\n" +
+          "CONFIDENCE: " + confidence + "%\n\n" +
+          entry.result;
+      } else {
+        output.innerText =
+          "CLASSIFICATION FAILED\n\n" +
+          "TYPE: UNREGISTERED INPUT\n" +
+          "CONFIDENCE: 12%\n\n" +
+          "INTERPRETATION: OBJECT OUTSIDE KNOWN SYSTEM";
+      }
+
+      setTimeout(() => {
+        isProcessing = false;
+      }, 1500);
+    }
+
+    function scan() {
+      if (video.readyState === video.HAVE_ENOUGH_DATA && !isProcessing) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+        const code = jsQR(imageData.data, canvas.width, canvas.height, {
+          inversionAttempts: "dontInvert"
+        });
+
+        if (code) {
+          const value = code.data.trim();
+
+          if (value === lastValue) {
+            stableCount++;
+          } else {
+            stableCount = 0;
+            lastValue = value;
+          }
+
+          if (stableCount > 5) {
+            startProcessing(value);
+          }
+        } else {
+          stableCount = 0;
+          lastValue = null;
+
+          if (!lastTriggered) {
+            output.innerText = "VISUAL SYSTEM ONLINE\nAWAITING TARGET";
+          }
+        }
+      }
+
+      requestAnimationFrame(scan);
+    }
+  </script>
+
+</body>
+</html>
